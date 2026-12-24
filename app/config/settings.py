@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import field_validator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +10,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,
+        populate_by_name=True
     )
 
     app_name: str = "scrag"
@@ -17,6 +18,13 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: str
     qdrant_url: str = "http://localhost:6333"
+
+    csrag_max_page_size: int = Field(default= 500, alias="CSCRAG_MAX_PAGE_SIZE")
+    csrag_max_pdf_size: int = Field(default= 50_000_000, alias="CSCRAG_MAX_PDF_SIZE")
+    pdf_do_ocr: bool = Field(default= True, alias="PDF_DO_OCR")
+
+
+
 
     @field_validator("database_url")
     @classmethod
@@ -31,3 +39,10 @@ class Settings(BaseSettings):
         if value.startswith("http://") or value.startswith("https://"):
             return value
         raise ValueError("qdrant_url must be an HTTP URL")
+
+    @field_validator("csrag_max_page_size", "csrag_max_pdf_size")
+    @classmethod
+    def must_be_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("must be positive")
+        return value
