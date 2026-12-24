@@ -1,5 +1,10 @@
 from app.schemas.pdf import PDFSection
 
+from docling.datamodel.base_models import InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions, TableStructureOptions
+from docling.document_converter import DocumentConverter, PdfFormatOption
+
+
 _HEADINGS = {"title", "section_header"}
 _SKIPPED = {"page_header", "page_footer"}
 _ACCEPTED_STATUS = {"success", "partially_success"}
@@ -108,3 +113,16 @@ def _sections_in_reading_order(document: object) -> list[PDFSection]:
     # Emit the final section accumulated after the last heading.
     flush()
     return sections
+
+def _build_docling_converter(do_ocr: bool) -> object:
+    pipeline_options = PdfPipelineOptions(
+        do_ocr=do_ocr,
+        do_table_structure=True,
+        generate_picture_images=True,
+        table_structure_options=TableStructureOptions(do_cell_matching=False),
+    )
+    return DocumentConverter(
+        format_options={
+            InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
+        }
+    )
