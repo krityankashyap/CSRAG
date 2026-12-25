@@ -1,13 +1,104 @@
-from app.schemas.pdf import PDFSection
+from pathlib import Path
 
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions, TableStructureOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+
+from app.config.settings import Settings
+from app.schemas.pdf import ParsedPDF, PDFSection
 
 
 _HEADINGS = {"title", "section_header"}
 _SKIPPED = {"page_header", "page_footer"}
 _ACCEPTED_STATUS = {"success", "partially_success"}
+_PDF_HEADER = b"%PDF-"
+
+class PdfParser:
+    """Validate a PDF, then convert it with Docling"""
+    def __init__(
+        self, 
+        *,
+        max_pages: int,
+        max_file_size_mb: int,
+        do_ocr: bool,
+        converter: object
+    ) -> None:
+        if max_pages < 1 or max_file_size_mb < 1:
+            raise ValueError("max_pages and max_file_size_mb must be atleast 1")
+        self.max_pages = max_pages
+        self.max_bytes = max_file_size_mb * 1024 * 1024
+        self.do_ocr = do_ocr
+        self.converter = converter
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "PdfParser":
+        return cls(
+            max_pages=settings.csrag_max_page_size,
+            max_file_size_mb=settings.csrag_max_pdf_size // (1024 * 1024),
+            do_ocr=settings.pdf_do_ocr,
+            converter=None,
+        )
+
+    def validate(self, pdf_path: Path) -> None:
+        if not pdf_path.is_file():
+            raise FileNotFoundError(f"PDF file was not found: {pdf_path}")
+
+        size = pdf_path.stat().st_size
+        if size <= 0:
+            raise ValueError("PDF file size must be greater than 0")
+        if size > self.max_bytes:
+            raise ValueError(
+                f"PDF file size {size} exceeds the maximum of {self.max_bytes} bytes"
+            )
+
+        with pdf_path.open("rb") as handle:
+            header = handle.read(len(_PDF_HEADER))
+        if header != _PDF_HEADER:
+            raise ValueError("file is not a valid PDF")
+
+        try:
+            reader = PdfReader(pdf_path)
+            pages = len(reader.pages)
+        except (PdfReadError, OSError, ValueError) as exc:
+            raise ValueError("file is not a valid PDF") from exc
+
+        if pages < 1:
+            raise ValueError("PDF must contain at least 1 page")
+        if pages > self.max_pages:
+            raise ValueError(
+                f"PDF has {pages} pages, which exceeds the maximum of {self.max_pages}"
+            )
+
+    def parse(self, pdf_path: Path) -> ParsedPDF:
+        path = Path(pdf_path)
+        self.validate(path)
+
+        converter = self._open_converter()
+        result = converter.convert(path, raises_on_error=False)
+
+        status = getattr(result, "status", None)
+        status_value = str(getattr(status, "value", status) or "").strip().lower()
+        if status_value not in _ACCEPTED_STATUS:
+            raise ValueError("docling has failed to parse")
+
+        document = getattr(result, "document", None)
+        sections: list[PDFSection] = []
+        if callable(getattr(document, "iterate_items", None)):
+            sections = _sections_in_reading_order(document)
+
+        raw_text = ""
+        export_to_markdown = getattr(document, "export_to_markdown", None)
+        if callable(export_to_markdown):
+            raw_text = str(export_to_markdown() or "").strip()
+
+        return ParsedPDF(sections=sections, raw_text=raw_text, source=str(path))
+
+    def _open_converter(self) -> object:
+        if self.converter is None:
+            self.converter = _build_docling_converter(self.do_ocr)
+        return self.converter
 
 def _page_number(item: object) -> int | None:
     """Return the page number of the item, or None if not available."""
