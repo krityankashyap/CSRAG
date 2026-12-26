@@ -12,6 +12,10 @@ dependencies = [
     "alembic>=1.20.1",
     "docling>=2.159.2",
     "chonkie>=1.7.0",
+    "pypdf>=5.1",
+    "temporalio>=1.8",
+    "qdrant-client>=1.12",
+    "sentence-transformers>=3.3",
 ]
 
 [dependency-groups]

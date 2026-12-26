@@ -36,7 +36,7 @@ class PdfParser:
     def from_settings(cls, settings: Settings) -> "PdfParser":
         return cls(
             max_pages=settings.csrag_max_page_size,
-            max_file_size_mb=settings.csrag_max_pdf_size // (1024 * 1024),
+            max_file_size_mb=settings.csrag_max_pdf_size_mb,
             do_ocr=settings.pdf_do_ocr,
             converter=None,
         )
