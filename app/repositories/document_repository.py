@@ -25,9 +25,11 @@ class DuplicateDocumentError(Exception):
 
 
 class _Unset:
-    pass
+    """Sentinel type: distinguishes 'argument not passed' from an explicit None."""
 
 
+# Default for optional update fields. `UNSET` means "leave this column alone";
+# `None` means "write NULL to this column".
 UNSET = _Unset()
 
 
@@ -100,15 +102,16 @@ class DocumentRepository:
         chunk_count: int | None | _Unset = UNSET,
         error_message: str | None | _Unset = UNSET,
     ) -> Document:
-        if not isinstance(chunk_count, _Unset):
-            if chunk_count is not None:
-                _nonnegative(chunk_count, "chunk_count")
+        # Validate only when the caller actually provided a concrete value.
+        if not isinstance(chunk_count, _Unset) and chunk_count is not None:
+            _nonnegative(chunk_count, "chunk_count")
         with self._sessions.begin() as session:
             record = session.get(DocumentRecord, document_id)
             if record is None:
                 raise DocumentNotFoundError(document_id)
             record.status = status.value
             record.updated_at = _utcnow()
+            # UNSET => skip the column; a real value (incl. None) => write it.
             if not isinstance(chunk_count, _Unset):
                 record.chunk_count = chunk_count
             if not isinstance(error_message, _Unset):
