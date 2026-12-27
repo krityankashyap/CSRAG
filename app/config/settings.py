@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     csrag_max_pdf_size: int = Field(default= 50_000_000, alias="CSCRAG_MAX_PDF_SIZE")
     pdf_do_ocr: bool = Field(default= True, alias="PDF_DO_OCR")
 
+    csrag_max_chunk_size: int = Field(default= 500, alias="CSCRAG_MAX_CHUNK_SIZE")
+    csrag_chunk_overlap_words: int = Field(default= 50, alias="CSCRAG_CHUNK_OVERLAP_WORDS")
+
 
 
 
@@ -43,6 +46,13 @@ class Settings(BaseSettings):
     @field_validator("csrag_max_page_size", "csrag_max_pdf_size")
     @classmethod
     def must_be_positive(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("must be positive")
+        return value
+    
+    @field_validator("csrag_max_chunk_size", "csrag_chunk_overlap_words")
+    @classmethod
+    def chunk_limits_are_positive(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("must be positive")
         return value
