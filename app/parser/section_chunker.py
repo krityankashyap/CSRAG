@@ -1,11 +1,13 @@
 from chonkie import RecursiveChunker, MarkdownChef, RecursiveLevel, RecursiveRules, TableChunker, OverlapRefinery
-from app.config.settings import Setting
+from app.config.settings import Settings
+
+from langchain_core.documents import Document
 
 class SectionChunker:
   """Keep each section intact and unless it is too big to chunk"""
 
   def __init__(self, chunk_size: int, chunk_overlap: int):
-    if self.chunk_size < 1 or self.chunk_overlap < 0:
+    if chunk_size < 1 or chunk_overlap < 0:
       raise ValueError("chunk_size must be >= 1 and chunk_overlap must be >= 0")
     
     if chunk_overlap >= chunk_size:
@@ -34,8 +36,34 @@ class SectionChunker:
     )
 
   @classmethod
-  def from_settings(cls, settings: Setting) -> "SectionChunker":
+  def from_settings(cls, settings: Settings) -> "SectionChunker":
     return cls(
-      chunk_size=settings.chunk_size,
-      chunk_overlap=settings.chunk_overlap
+      chunk_size=settings.csrag_max_chunk_size,
+      chunk_overlap=settings.csrag_chunk_overlap_words
     )
+  
+
+def _documents(text: str, title: str, source: str) -> Document:
+  return Document(
+    page_content=text,
+    metadata={
+      "title": title,
+      "source": source
+    }
+  )
+
+def _collapse_padding(text: str) -> str:
+  return "\n".join(line.strip() for line in text.splitlines() if line.strip())
+
+def _with_title(text: str, title: str) -> str:
+  """Add a title to the text if it is not already present."""
+  if not title:
+    return text
+  if text.startswith(title):
+    return text
+  return f"{title}\n{text}"
+
+
+def _word_count(text: str) -> int:
+  """Count words in a string."""
+  return len(text.split())
