@@ -17,19 +17,17 @@ class SectionChunker:
     self.chunk_overlap= chunk_overlap
     self.chef = MarkdownChef(tokenizer="word")
     self.text= RecursiveChunker(
-      tokenizer= self.chef,
-      rules= [],
-      chunk_overlap= self.chunk_overlap,
+      tokenizer= "word",
+      rules= RecursiveRules(),
       chunk_size= self.chunk_size
     )
     self.table= TableChunker(
-      tokenizer= self.chef,
-      chunk_overlap= self.chunk_overlap,
+      tokenizer= "word",
       chunk_size= self.chunk_size
     )
-    self.overlap= OverlapRefinery(  # Refine chunks to ensure overlap is respected
-      tokenizer= self.chef,
-      chunk_overlap= self.chunk_overlap,
+    self.overlap= OverlapRefinery(  # Refine chunks to expose overlap as prefix context
+      tokenizer= "word",
+      context_size= self.chunk_overlap,
       method= "prefix",
       merge= False,     # Do not merge chunks, just refine them
       inplace=False     # Return new chunks instead of modifying the original ones
@@ -52,8 +50,44 @@ def _documents(text: str, title: str, source: str) -> Document:
     }
   )
 
+def _split_table(self, table:  str) -> list[str]:
+  """Split a table into chunks based on the chunk size and overlap."""
+  collapsed = _collapse_padding(table)
+  return (chunk.text.strip() for chunk in self.table.chunk(collapsed) if chunk.text.strip())
+
+
+def _split_text(self, text: str) -> list[str]:
+  """Chunk text, keeping it whole when it fits the word limit.
+
+  Collapses padding first; returns [] when nothing is left. If the collapsed
+  text is within the chunk-size word limit it is returned as a single chunk;
+  otherwise it is recursively chunked and overlap-refined, and each chunk is
+  returned with its prefix overlap (chunk.context) prepended.
+  """
+  collapsed = _collapse_padding(text)
+  if not collapsed:
+    return []
+
+  if _word_count(collapsed) <= self.chunk_size:
+    return [collapsed]
+
+  # OverlapRefinery(method="prefix") stores each chunk's overlap on chunk.context.
+  chunks = self.overlap.refine(self.text.chunk(collapsed))
+
+  results: list[str] = []
+  for chunk in chunks:
+    prefix = chunk.context if getattr(chunk, "context", None) else ""
+    combined = (f"{prefix} {chunk.text}" if prefix else chunk.text).strip()
+    if combined:
+      results.append(combined)
+  return results
+
+
+
 def _collapse_padding(text: str) -> str:
   return "\n".join(line.strip() for line in text.splitlines() if line.strip())
+
+
 
 def _with_title(text: str, title: str) -> str:
   """Add a title to the text if it is not already present."""
