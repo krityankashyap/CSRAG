@@ -2,6 +2,7 @@ from app.config.settings import Settings
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams
 
 
 class VectorRepository:
@@ -30,4 +31,15 @@ class VectorRepository:
         client=QdrantClient(url=settings.qdrant_url),
         search_k=settings.csrag_search_k,
         embedding_model=HuggingFaceEmbeddings(model_name=settings.csrag_embedding_model),
+    )
+
+  def _ensure_collection(self) -> None:
+    """Create the Qdrant collection (sized to the embedding model) if missing."""
+    if self.client.collection_exists(self.collection_name):
+      return
+
+    size = len(self.embedding_model.embed_query("dimension probe"))
+    self.client.create_collection(
+        collection_name=self.collection_name,
+        vectors_config=VectorParams(size=size, distance=Distance.COSINE),
     )
