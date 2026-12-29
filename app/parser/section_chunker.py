@@ -3,6 +3,16 @@ from app.config.settings import Settings
 
 from langchain_core.documents import Document
 
+_WHOLE_SECTION_WORD_COUNT= 100
+_RULES = RecursiveRules(
+    levels=[
+        RecursiveLevel(delimiters=["\n\n", "\n"]), # paragraph breaks and new lines
+        RecursiveLevel(delimiters=[". ", "! ", "?"]), # sentence breaks
+        RecursiveLevel(whitespace=True), # whitespace only 
+        RecursiveLevel() # hard tokens
+    ]
+)
+
 class SectionChunker:
   """Keep each section intact and unless it is too big to chunk"""
 
@@ -18,7 +28,7 @@ class SectionChunker:
     self.chef = MarkdownChef(tokenizer="word")
     self.text= RecursiveChunker(
       tokenizer= "word",
-      rules= RecursiveRules(),
+      rules= _RULES,
       chunk_size= self.chunk_size
     )
     self.table= TableChunker(
@@ -39,9 +49,52 @@ class SectionChunker:
       chunk_size=settings.csrag_max_chunk_size,
       chunk_overlap=settings.csrag_chunk_overlap_words
     )
-  
 
-def _documents(text: str, title: str, source: str) -> Document:
+  def _split(self, content: str) -> list[str]:
+    """Split a markdown section into chunks, preserving reading order.
+
+    MarkdownChef separates the content into text chunks and tables, each
+    carrying a start_index. We merge both streams, sort by start_index so the
+    original order is restored, then route tables to _split_table and text to
+    _split_text.
+    """
+    document = self.chef.parse(content)
+
+    # (start_index, is_table, text) for every block, text first then tables.
+    blocks: list[tuple[int, bool, str]] = [
+      (chunk.start_index, False, chunk.text) for chunk in document.chunks
+    ]
+    blocks.extend(
+      (table.start_index, True, table.content) for table in document.tables
+    )
+    blocks.sort(key=lambda block: block[0])
+
+    results: list[str] = []
+    for _start_index, is_table, text in blocks:
+      if is_table:
+        results.extend(_split_table(self, text))
+      else:
+        results.extend(_split_text(self, text))
+    return results
+
+  def _doc_creator(self, content: str, title: str, source: str) -> list[Document]:
+    """Wrap a section as langchain Documents.
+
+    Small sections are kept whole as a single Document; larger ones are split
+    into titled parts, each labelled "<title> (Part N)".
+    """
+    section_context = f"Section: {title} \n\n {content}"
+    if _word_count(section_context) <= _WHOLE_SECTION_WORD_COUNT:
+      return [_document(section_context, title, source)]
+
+    return [
+      _document(_with_title(part, title), f"{title} (Part {index})", source)
+      for index, part in enumerate(self._split(section_context), 1)
+    ]
+
+
+
+def _document(text: str, title: str, source: str) -> Document:
   return Document(
     page_content=text,
     metadata={
