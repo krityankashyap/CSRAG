@@ -1,4 +1,7 @@
+from uuid import UUID
+
 from app.config.settings import Settings
+from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
@@ -43,3 +46,16 @@ class VectorRepository:
         collection_name=self.collection_name,
         vectors_config=VectorParams(size=size, distance=Distance.COSINE),
     )
+
+  def upsert(self, document_id: UUID, documents: list[Document]) -> list[str]:
+    """Add chunk Documents to the vector store, tagged with their document_id."""
+    if not documents:
+      return []
+
+    self._ensure_collection()
+    for document in documents:
+      document.metadata["document_id"] = str(document_id)
+    return self.store.add_documents(documents)
+  
+  def search(self, query: str) -> list[Document]:
+    return self.store.similarity_search(query, k=self.search_k)
