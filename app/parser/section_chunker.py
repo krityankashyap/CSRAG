@@ -72,19 +72,55 @@ class SectionChunker:
     results: list[str] = []
     for _start_index, is_table, text in blocks:
       if is_table:
-        results.extend(_split_table(self, text))
+        results.extend(self._split_table(text))
       else:
-        results.extend(_split_text(self, text))
+        results.extend(self._split_text(text))
+    return results
+
+  def _split_table(self, table: str) -> list[str]:
+    """Split a table into chunks based on the chunk size and overlap."""
+    collapsed = _collapse_padding(table)
+    return [chunk.text.strip() for chunk in self.table.chunk(collapsed) if chunk.text.strip()]
+
+  def _split_text(self, text: str) -> list[str]:
+    """Chunk text, keeping it whole when it fits the word limit.
+
+    Collapses padding first; returns [] when nothing is left. If the collapsed
+    text is within the chunk-size word limit it is returned as a single chunk;
+    otherwise it is recursively chunked and overlap-refined, and each chunk is
+    returned with its prefix overlap (chunk.context) prepended.
+    """
+    collapsed = _collapse_padding(text)
+    if not collapsed:
+      return []
+
+    if _word_count(collapsed) <= self.chunk_size:
+      return [collapsed]
+
+    # OverlapRefinery(method="prefix") stores each chunk's overlap on chunk.context.
+    chunks = self.overlap.refine(self.text.chunk(collapsed))
+
+    results: list[str] = []
+    for chunk in chunks:
+      prefix = chunk.context if getattr(chunk, "context", None) else ""
+      combined = (f"{prefix} {chunk.text}" if prefix else chunk.text).strip()
+      if combined:
+        results.append(combined)
     return results
 
   def _doc_creator(self, content: str, title: str, source: str) -> list[Document]:
     """Wrap a section as langchain Documents.
 
-    Small sections are kept whole as a single Document; larger ones are split
-    into titled parts, each labelled "<title> (Part N)".
+    Empty sections yield no documents. Small sections are kept whole as a
+    single Document; larger ones are split into titled parts, each labelled
+    "<title> (Part N)".
     """
-    section_context = f"Section: {title} \n\n {content}"
-    if _word_count(section_context) <= _WHOLE_SECTION_WORD_COUNT:
+    collapsed = _collapse_padding(content)
+    if not collapsed:
+      return []
+
+    section_context = f"Section: {title} \n\n {collapsed}"
+    if _word_count(collapsed) <= _WHOLE_SECTION_WORD_COUNT:
       return [_document(section_context, title, source)]
 
     return [
@@ -102,40 +138,6 @@ def _document(text: str, title: str, source: str) -> Document:
       "source": source
     }
   )
-
-def _split_table(self, table:  str) -> list[str]:
-  """Split a table into chunks based on the chunk size and overlap."""
-  collapsed = _collapse_padding(table)
-  return (chunk.text.strip() for chunk in self.table.chunk(collapsed) if chunk.text.strip())
-
-
-def _split_text(self, text: str) -> list[str]:
-  """Chunk text, keeping it whole when it fits the word limit.
-
-  Collapses padding first; returns [] when nothing is left. If the collapsed
-  text is within the chunk-size word limit it is returned as a single chunk;
-  otherwise it is recursively chunked and overlap-refined, and each chunk is
-  returned with its prefix overlap (chunk.context) prepended.
-  """
-  collapsed = _collapse_padding(text)
-  if not collapsed:
-    return []
-
-  if _word_count(collapsed) <= self.chunk_size:
-    return [collapsed]
-
-  # OverlapRefinery(method="prefix") stores each chunk's overlap on chunk.context.
-  chunks = self.overlap.refine(self.text.chunk(collapsed))
-
-  results: list[str] = []
-  for chunk in chunks:
-    prefix = chunk.context if getattr(chunk, "context", None) else ""
-    combined = (f"{prefix} {chunk.text}" if prefix else chunk.text).strip()
-    if combined:
-      results.append(combined)
-  return results
-
-
 
 def _collapse_padding(text: str) -> str:
   return "\n".join(line.strip() for line in text.splitlines() if line.strip())

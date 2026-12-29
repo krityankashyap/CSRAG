@@ -13,6 +13,8 @@ dependencies = [
     "docling>=2.159.2",
     "chonkie>=1.7.0",
     "langchain>=1.7.1",
+    "langchain-qdrant>=1.2.0",
+    "langchain-huggingface>=1.3.0",
 ]
 
 [dependency-groups]

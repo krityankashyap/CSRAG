@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     csrag_max_chunk_size: int = Field(default= 500, alias="CSCRAG_MAX_CHUNK_SIZE")
     csrag_chunk_overlap_words: int = Field(default= 50, alias="CSCRAG_CHUNK_OVERLAP_WORDS")
 
+    csrag_qdrant_collection: str = Field(default= "csrag", alias="CSRAG_QDRANT_CONNECTION_NAME")
+    csrag_search_k: int = Field(default= 5, alias="CSRAG_QDRANT_SEARCH_K")
+    csrag_embedding_model: str = Field(default= "BAAI/bge-small-en-v1.5", alias="CSRAG_EMBEDDING_MODEL")
+    groq_api_key: str = Field(default= "", alias="GROQ_API_KEY")
+
 
 
 
@@ -50,7 +55,7 @@ class Settings(BaseSettings):
             raise ValueError("must be positive")
         return value
     
-    @field_validator("csrag_max_chunk_size", "csrag_chunk_overlap_words")
+    @field_validator("csrag_max_chunk_size", "csrag_chunk_overlap_words", "csrag_search_k")
     @classmethod
     def chunk_limits_are_positive(cls, value: int) -> int:
         if value <= 0:
