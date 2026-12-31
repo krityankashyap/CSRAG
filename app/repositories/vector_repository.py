@@ -2,7 +2,7 @@ from uuid import UUID
 
 from app.config.settings import Settings
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_openai import OpenAIEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
@@ -33,7 +33,10 @@ class VectorRepository:
         collection_name=settings.csrag_qdrant_collection,
         client=QdrantClient(url=settings.qdrant_url),
         search_k=settings.csrag_search_k,
-        embedding_model=HuggingFaceEmbeddings(model_name=settings.csrag_embedding_model),
+        embedding_model=OpenAIEmbeddings(
+            model=settings.csrag_embedding_model,
+            api_key=settings.openai_api_key,
+        ),
     )
 
   def _ensure_collection(self) -> None:
