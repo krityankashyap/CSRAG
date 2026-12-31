@@ -59,3 +59,8 @@ class VectorRepository:
   
   def search(self, query: str) -> list[Document]:
     return self.store.similarity_search(query, k=self.search_k)
+  
+  def delete(self, document_id: UUID) -> None:
+    """Delete all chunks associated with a document_id"""
+    self._ensure_collection()
+    self.store.delete_by_metadata({"document_id": str(document_id)})
